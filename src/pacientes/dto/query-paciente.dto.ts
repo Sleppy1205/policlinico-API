@@ -1,5 +1,4 @@
 // ============================================
-// query-paciente.dto.ts — GRACIELA
 // DTO para los parámetros de consulta (query params).
 // Permite filtrar, ordenar y paginar la lista
 // de pacientes desde la URL.

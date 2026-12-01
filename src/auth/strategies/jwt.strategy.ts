@@ -1,55 +1,39 @@
-// ============================================
-// jwt.strategy.ts — MIKEY
-// Estrategia JWT de Passport.
-// Se ejecuta automáticamente cada vez que una
-// ruta protegida recibe una solicitud.
-// Extrae el token del header Authorization,
-// lo valida con la clave secreta y devuelve
-// el payload para que el Guard lo use.
-// ============================================
-
 import { Injectable, UnauthorizedException } from '@nestjs/common';
+import { ConfigService } from '@nestjs/config';
 import { PassportStrategy } from '@nestjs/passport';
 import { ExtractJwt, Strategy } from 'passport-jwt';
-import { ConfigService } from '@nestjs/config';
-import { AuthService }   from '../auth.service';
+import { UsuariosService } from '../../usuarios/usuarios.service';
+
+// Datos que viajan dentro del token (los firma auth.service.ts)
+export interface JwtPayload {
+  sub: number;   // id del usuario
+  email: string;
+  rol: string;
+}
 
 @Injectable()
 export class JwtStrategy extends PassportStrategy(Strategy) {
 
   constructor(
-    private readonly configService: ConfigService,
-    private readonly authService: AuthService,
+    config: ConfigService,
+    private readonly usuariosService: UsuariosService,
   ) {
     super({
-      // Extrae el token del header: Authorization: Bearer <token>
       jwtFromRequest: ExtractJwt.fromAuthHeaderAsBearerToken(),
-
-      // Si el token ya expiró, rechaza automáticamente
       ignoreExpiration: false,
-
-      // Clave secreta para verificar la firma del token
-      // Debe ser la misma con la que se firmó en auth.service.ts
-      secretOrKey: configService.get<string>('JWT_SECRET', 'secreto_por_defecto'),
+      secretOrKey: config.getOrThrow<string>('JWT_SECRET'),
     });
   }
 
-  // validate se llama con el payload decodificado del token
-  // Si retorna un valor, Passport lo adjunta a request.user
-  // Si lanza excepción, rechaza la solicitud con 401
-  async validate(payload: { sub: number; email: string; rol: string }) {
-    const usuario = await this.authService.validarUsuarioPorId(payload.sub);
+  // Se ejecuta solo si la firma y la expiración del token son válidas.
+  // Lo que retorna queda disponible como req.user
+  async validate(payload: JwtPayload) {
+    const usuario = await this.usuariosService.obtenerPorId(payload.sub)
+      .catch(() => null);
 
-    if (!usuario) {
-      throw new UnauthorizedException('Token inválido o usuario inactivo.');
+    if (!usuario || !usuario.activo) {
+      throw new UnauthorizedException('Usuario no válido o desactivado.');
     }
-
-    // Lo que retornamos aquí queda disponible como request.user en los controladores
-    return {
-      id:     usuario.id,
-      email:  usuario.email,
-      rol:    usuario.rol,
-      nombre: usuario.nombre,
-    };
+    return { id: usuario.id, email: usuario.email, rol: usuario.rol };
   }
 }
