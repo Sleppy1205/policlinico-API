@@ -8,6 +8,7 @@ import {
   Entity, PrimaryGeneratedColumn, Column,
   CreateDateColumn, UpdateDateColumn,
 } from 'typeorm';
+import { Exclude } from 'class-transformer';
 
 // Roles posibles en el sistema
 export enum RolUsuario {
@@ -33,6 +34,9 @@ export class Usuario {
   @Column({ unique: true })
   email: string;
 
+  // @Exclude(): el hash NUNCA sale en las respuestas JSON
+  // (lo aplica el ClassSerializerInterceptor global)
+  @Exclude()
   @Column()
   password: string;
 

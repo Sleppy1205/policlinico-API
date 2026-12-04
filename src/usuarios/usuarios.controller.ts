@@ -1,53 +1,73 @@
 // ============================================
 // usuarios.controller.ts
-// Controlador de Usuarios — define las rutas HTTP
-// y delega la lógica al servicio.
-// El controlador NO accede a la BD directamente.
+// Gestión de cuentas del sistema: SOLO administrador.
 // ============================================
 
 import {
   Controller, Get, Post, Patch, Delete,
-  Param, Body, ParseIntPipe, HttpCode, HttpStatus,
+  Param, Body, ParseIntPipe, HttpCode, HttpStatus, UseGuards,
 } from '@nestjs/common';
+import {
+  ApiBadRequestResponse, ApiConflictResponse, ApiCreatedResponse, ApiNotFoundResponse,
+  ApiOkResponse, ApiOperation, ApiParam, ApiTags,
+} from '@nestjs/swagger';
 import { UsuariosService }      from './usuarios.service';
 import { CrearUsuarioDto }      from './dto/crear-usuario.dto';
 import { ActualizarUsuarioDto } from './dto/actualizar-usuario.dto';
+import { RolUsuario }           from './usuario.entity';
+import { JwtAuthGuard }         from '../auth/guards/jwt-auth.guard';
+import { RolesGuard }           from '../auth/guards/roles.guard';
+import { Roles }                from '../auth/decorators/roles.decorator';
+import { ApiProtegido }         from '../common/decorators/api-protegido.decorator';
+import { ErrorRespuestaDto }    from '../common/dto/error-respuesta.dto';
 
-// @Controller('usuarios') → todas las rutas de este controlador
-// empiezan con /api/usuarios (el /api viene del prefijo global en main.ts)
+const EJEMPLO_USUARIO = {
+  id: 2, nombre: 'Dra. Ana Torres', cedula: '1300000001', email: 'ana@uleam.edu.ec',
+  rol: 'medico', activo: true, creadoEn: '2026-11-28T15:00:00.000Z', actualizadoEn: '2026-11-28T15:00:00.000Z',
+};
+
+@ApiTags('Usuarios')
+@ApiProtegido()
+@UseGuards(JwtAuthGuard, RolesGuard)
+@Roles(RolUsuario.ADMINISTRADOR) // Todo el controlador: solo administrador
 @Controller('usuarios')
 export class UsuariosController {
 
-  // Inyección de dependencias — NestJS provee el servicio automáticamente
   constructor(private readonly usuariosService: UsuariosService) {}
 
-  // ---- GET /api/usuarios ----
-  // Retorna todos los usuarios
   @Get()
+  @ApiOperation({ summary: 'Listar usuarios (solo administrador)' })
+  @ApiOkResponse({ description: 'Lista de usuarios (sin contraseña).', schema: { example: [EJEMPLO_USUARIO] } })
   obtenerTodos() {
     return this.usuariosService.obtenerTodos();
   }
 
-  // ---- GET /api/usuarios/:id ----
-  // Retorna un usuario por ID
-  // ParseIntPipe convierte el parámetro :id de string a number automáticamente
   @Get(':id')
+  @ApiOperation({ summary: 'Obtener un usuario por ID (solo administrador)' })
+  @ApiParam({ name: 'id', example: 2 })
+  @ApiOkResponse({ schema: { example: EJEMPLO_USUARIO } })
+  @ApiNotFoundResponse({ description: 'El usuario no existe.', type: ErrorRespuestaDto })
   obtenerPorId(@Param('id', ParseIntPipe) id: number) {
     return this.usuariosService.obtenerPorId(id);
   }
 
-  // ---- POST /api/usuarios ----
-  // Crea un nuevo usuario
-  // @Body() extrae el cuerpo del request y lo valida con CrearUsuarioDto
   @Post()
-  @HttpCode(HttpStatus.CREATED) // Responde con 201 Created
+  @HttpCode(HttpStatus.CREATED)
+  @ApiOperation({ summary: 'Crear usuario con cualquier rol (solo administrador)' })
+  @ApiCreatedResponse({ schema: { example: EJEMPLO_USUARIO } })
+  @ApiBadRequestResponse({ description: 'Datos inválidos.', type: ErrorRespuestaDto })
+  @ApiConflictResponse({ description: 'Correo o cédula ya registrados.', type: ErrorRespuestaDto })
   crear(@Body() dto: CrearUsuarioDto) {
     return this.usuariosService.crear(dto);
   }
 
-  // ---- PATCH /api/usuarios/:id ----
-  // Actualiza parcialmente un usuario
   @Patch(':id')
+  @ApiOperation({ summary: 'Actualizar parcialmente un usuario (solo administrador)' })
+  @ApiParam({ name: 'id', example: 2 })
+  @ApiOkResponse({ schema: { example: EJEMPLO_USUARIO } })
+  @ApiBadRequestResponse({ description: 'Datos inválidos.', type: ErrorRespuestaDto })
+  @ApiNotFoundResponse({ description: 'El usuario no existe.', type: ErrorRespuestaDto })
+  @ApiConflictResponse({ description: 'Correo o cédula en uso por otro usuario.', type: ErrorRespuestaDto })
   actualizar(
     @Param('id', ParseIntPipe) id: number,
     @Body() dto: ActualizarUsuarioDto,
@@ -55,9 +75,11 @@ export class UsuariosController {
     return this.usuariosService.actualizar(id, dto);
   }
 
-  // ---- DELETE /api/usuarios/:id ----
-  // Elimina un usuario
   @Delete(':id')
+  @ApiOperation({ summary: 'Eliminar un usuario (solo administrador)' })
+  @ApiParam({ name: 'id', example: 2 })
+  @ApiOkResponse({ schema: { example: { mensaje: 'Usuario con ID 2 eliminado correctamente.' } } })
+  @ApiNotFoundResponse({ description: 'El usuario no existe.', type: ErrorRespuestaDto })
   eliminar(@Param('id', ParseIntPipe) id: number) {
     return this.usuariosService.eliminar(id);
   }

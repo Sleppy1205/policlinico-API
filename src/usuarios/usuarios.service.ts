@@ -13,6 +13,7 @@ import {
 } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import { Repository } from 'typeorm';
+import bcrypt from 'bcrypt';
 import { Usuario } from './usuario.entity';
 import { CrearUsuarioDto }      from './dto/crear-usuario.dto';
 import { ActualizarUsuarioDto } from './dto/actualizar-usuario.dto';
@@ -46,6 +47,11 @@ export class UsuariosService {
     return usuario;
   }
 
+  // ---- OBTENER POR EMAIL ----
+  async obtenerPorEmail(email: string): Promise<Usuario | null> {
+    return this.usuariosRepo.findOneBy({ email });
+  }
+
   // ---- CREAR ----
   // POST /api/usuarios
   async crear(dto: CrearUsuarioDto): Promise<Usuario> {
@@ -61,8 +67,11 @@ export class UsuariosService {
       throw new ConflictException('Ya existe un usuario con esta cédula.');
     }
 
+    // La contraseña SIEMPRE se guarda con hash (bcrypt), venga de donde venga
+    const passwordHash = await bcrypt.hash(dto.password, 10);
+
     // Crear la instancia y guardarla en la BD
-    const nuevoUsuario = this.usuariosRepo.create(dto);
+    const nuevoUsuario = this.usuariosRepo.create({ ...dto, password: passwordHash });
     return this.usuariosRepo.save(nuevoUsuario);
   }
 
@@ -80,8 +89,22 @@ export class UsuariosService {
       }
     }
 
+    // Si se cambia la cédula, verificar que no esté en uso por otro usuario
+    if (dto.cedula && dto.cedula !== usuario.cedula) {
+      const existeCedula = await this.usuariosRepo.findOneBy({ cedula: dto.cedula });
+      if (existeCedula) {
+        throw new ConflictException('La cédula ya está en uso por otro usuario.');
+      }
+    }
+
+    // Si viene una contraseña nueva, también se guarda con hash
+    const cambios = { ...dto };
+    if (cambios.password) {
+      cambios.password = await bcrypt.hash(cambios.password, 10);
+    }
+
     // Mezcla los datos nuevos con el registro existente
-    Object.assign(usuario, dto);
+    Object.assign(usuario, cambios);
     return this.usuariosRepo.save(usuario);
   }
 
