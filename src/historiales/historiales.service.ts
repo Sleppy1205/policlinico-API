@@ -4,7 +4,7 @@
 // ============================================
 
 import {
-  Injectable, NotFoundException, BadRequestException,
+  Injectable, NotFoundException, BadRequestException, ForbiddenException,
 } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import { Repository } from 'typeorm';
@@ -14,6 +14,7 @@ import { ActualizarHistorialDto } from './dto/actualizar-historial.dto';
 import { PacientesService }      from '../pacientes/pacientes.service';
 import { UsuariosService }       from '../usuarios/usuarios.service';
 import { RolUsuario }            from '../usuarios/usuario.entity';
+import { UsuarioAutenticado }    from '../auth/interfaces/usuario-autenticado.interface';
 
 @Injectable()
 export class HistorialesService {
@@ -35,7 +36,13 @@ export class HistorialesService {
     return h;
   }
 
-  async crear(dto: CrearHistorialDto): Promise<Historial> {
+  // Regla de recurso propio: un historial solo puede crearse a nombre del
+  // médico autenticado (no se puede firmar por otro médico).
+  async crear(dto: CrearHistorialDto, usuario: UsuarioAutenticado): Promise<Historial> {
+    if (dto.medicoId !== usuario.id) {
+      throw new ForbiddenException('No puedes registrar historiales a nombre de otro médico.');
+    }
+
     const paciente = await this.pacientesService.obtenerPorId(dto.pacienteId);
     const medico   = await this.usuariosService.obtenerPorId(dto.medicoId);
 
@@ -54,10 +61,22 @@ export class HistorialesService {
     return this.historialesRepo.save(nuevo);
   }
 
-  async actualizar(id: number, dto: ActualizarHistorialDto): Promise<Historial> {
+  // Un médico solo modifica los historiales que él mismo registró. El administrador puede corregir cualquiera.
+  async actualizar(id: number, dto: ActualizarHistorialDto, usuario: UsuarioAutenticado): Promise<Historial> {
     const historial = await this.obtenerPorId(id);
+    this.validarPropiedad(historial, usuario);
+
     if (dto.pacienteId) historial.paciente = await this.pacientesService.obtenerPorId(dto.pacienteId);
-    if (dto.medicoId)   historial.medico   = await this.usuariosService.obtenerPorId(dto.medicoId);
+    if (dto.medicoId) {
+      if (usuario.rol === RolUsuario.MEDICO && dto.medicoId !== usuario.id) {
+        throw new ForbiddenException('Un médico no puede reasignar el historial a otro médico.');
+      }
+      const medico = await this.usuariosService.obtenerPorId(dto.medicoId);
+      if (medico.rol !== RolUsuario.MEDICO) {
+        throw new BadRequestException('Solo un médico puede registrar historiales clínicos.');
+      }
+      historial.medico = medico;
+    }
     if (dto.fecha)       historial.fecha       = dto.fecha;
     if (dto.sintomas)    historial.sintomas    = dto.sintomas;
     if (dto.diagnostico) historial.diagnostico = dto.diagnostico;
@@ -65,9 +84,17 @@ export class HistorialesService {
     return this.historialesRepo.save(historial);
   }
 
-  async eliminar(id: number): Promise<{ mensaje: string }> {
-    await this.obtenerPorId(id);
+  async eliminar(id: number, usuario: UsuarioAutenticado): Promise<{ mensaje: string }> {
+    const historial = await this.obtenerPorId(id);
+    this.validarPropiedad(historial, usuario);
     await this.historialesRepo.delete(id);
     return { mensaje: `Historial con ID ${id} eliminado correctamente.` };
+  }
+
+  // Si quien actúa es médico, debe ser el autor del historial.
+  private validarPropiedad(historial: Historial, usuario: UsuarioAutenticado): void {
+    if (usuario.rol === RolUsuario.MEDICO && historial.medico.id !== usuario.id) {
+      throw new ForbiddenException('Un médico solo puede modificar o eliminar sus propios historiales.');
+    }
   }
 }

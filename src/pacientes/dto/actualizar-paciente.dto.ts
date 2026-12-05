@@ -4,7 +4,7 @@
 // Todos los campos son opcionales.
 // ============================================
 
-import { PartialType } from '@nestjs/mapped-types';
+import { PartialType } from '@nestjs/swagger';
 import { CrearPacienteDto } from './crear-paciente.dto';
 
 export class ActualizarPacienteDto extends PartialType(CrearPacienteDto) {}

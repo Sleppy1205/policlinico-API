@@ -1,5 +1,6 @@
 import {
   Injectable, NotFoundException, BadRequestException, ConflictException,
+  ForbiddenException,
 } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import { Repository } from 'typeorm';
@@ -9,6 +10,7 @@ import { ActualizarCitaDto }  from './dto/actualizar-cita.dto';
 import { PacientesService }   from '../pacientes/pacientes.service';
 import { UsuariosService }    from '../usuarios/usuarios.service';
 import { RolUsuario }         from '../usuarios/usuario.entity';
+import { UsuarioAutenticado } from '../auth/interfaces/usuario-autenticado.interface';
 
 @Injectable()
 export class CitasService {
@@ -22,6 +24,15 @@ export class CitasService {
 
   async obtenerTodos(): Promise<Cita[]> {
     return this.citasRepo.find({ order: { fecha: 'DESC', hora: 'DESC' } });
+  }
+
+  // Citas del paciente autenticado: se enlaza por el correo del usuario
+  // con el correo registrado en la ficha del paciente.
+  async obtenerMisCitas(email: string): Promise<Cita[]> {
+    return this.citasRepo.find({
+      where: { paciente: { email } },
+      order: { fecha: 'DESC', hora: 'DESC' },
+    });
   }
 
   async obtenerPorId(id: number): Promise<Cita> {
@@ -51,8 +62,19 @@ export class CitasService {
     return this.citasRepo.save(nueva);
   }
 
-  async actualizar(id: number, dto: ActualizarCitaDto): Promise<Cita> {
+  // Regla de recurso propio: un médico solo puede modificar SUS citas
+  // y no puede reasignarlas a otro médico. Administrador y recepcionista no tienen esa restricción.
+  async actualizar(id: number, dto: ActualizarCitaDto, usuario: UsuarioAutenticado): Promise<Cita> {
     const cita = await this.obtenerPorId(id);
+
+    if (usuario.rol === RolUsuario.MEDICO) {
+      if (cita.medico.id !== usuario.id) {
+        throw new ForbiddenException('Un médico solo puede modificar sus propias citas.');
+      }
+      if (dto.medicoId !== undefined && dto.medicoId !== usuario.id) {
+        throw new ForbiddenException('Un médico no puede reasignar la cita a otro médico.');
+      }
+    }
 
     if (dto.pacienteId) cita.paciente = await this.pacientesService.obtenerPorId(dto.pacienteId);
 
