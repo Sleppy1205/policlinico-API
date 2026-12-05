@@ -1,12 +1,12 @@
 # 🏥 API Policlínico ULEAM — Backend NestJS
 
 API REST para la gestión de historias clínicas del Policlínico de la Universidad Laica Eloy Alfaro de Manabí (ULEAM).
-Proyecto Integrador · **Etapa 1** — Definición y configuración inicial.
+Proyecto Integrador · **Etapa 3** — Autorización, calidad y documentación.
 
 ![NestJS](https://img.shields.io/badge/NestJS-E0234E?logo=nestjs&logoColor=white)
 ![TypeScript](https://img.shields.io/badge/TypeScript-3178C6?logo=typescript&logoColor=white)
 ![PostgreSQL](https://img.shields.io/badge/PostgreSQL-4169E1?logo=postgresql&logoColor=white)
-![TypeORM](https://img.shields.io/badge/TypeORM-FE0803)
+![Swagger](https://img.shields.io/badge/OpenAPI-85EA2D?logo=swagger&logoColor=black)
 
 ---
 
@@ -25,77 +25,93 @@ Proyecto Integrador · **Etapa 1** — Definición y configuración inicial.
 
 ## 📖 Descripción
 
-El Policlínico atiende a estudiantes, docentes y personal administrativo. Esta API centraliza el registro de pacientes, el agendamiento de citas y las historias clínicas, reemplazando el manejo manual (o con LocalStorage en la versión web previa) por una base de datos PostgreSQL compartida.
+El Policlínico atiende a estudiantes, docentes y personal administrativo. Esta API centraliza pacientes, citas e historiales clínicos en PostgreSQL, con autenticación JWT y autorización por roles.
 
-**Recurso principal:** `pacientes`
-
-**Roles de usuario** (campo `rol` en `usuarios`; el control de acceso llegará en la Etapa 2):
-`administrador` · `medico` · `recepcionista` · `paciente`
+**Recurso principal:** `pacientes` · **Roles:** `administrador` · `medico` · `recepcionista` · `paciente`
 
 ---
 
-## 🗂️ Estructura del proyecto
+## 🗂️ Estructura
 
 ```
 src/
-├── main.ts              ← Punto de entrada: prefijo /api y ValidationPipe global
-├── app.module.ts        ← Módulo raíz + conexión a BD (ConfigModule + TypeORM)
-├── usuarios/            ← Cuentas del sistema (4 roles)
-├── pacientes/           ← RECURSO PRINCIPAL
-├── citas/               ← Citas médicas (paciente + médico)
-└── historiales/         ← Historiales clínicos (síntomas, diagnóstico, tratamiento)
+├── main.ts                 ← arranque (usa configurar-app y swagger)
+├── common/                 ← transversal: filtro de errores, interceptor, swagger, DTO de error
+├── auth/                   ← login/registro, JwtAuthGuard, RolesGuard, @Roles(), @UsuarioActual()
+├── usuarios/               ← cuentas (solo administrador) + administrador inicial
+├── pacientes/              ← RECURSO PRINCIPAL
+├── citas/                  ← citas médicas
+├── historiales/            ← historiales clínicos
+└── migrations/             ← migraciones de TypeORM
+test/                       ← pruebas E2E (HTTP)
 ```
-
-Cada módulo contiene: `*.entity.ts` · `*.service.ts` · `*.controller.ts` · `*.module.ts` · `dto/` (crear y actualizar).
-
-**Relaciones:** un paciente tiene muchas citas y muchos historiales; un usuario con rol médico atiende muchas citas y registra muchos historiales.
 
 ---
 
 ## ⚙️ Requisitos
 
-- Node.js v18+
-- npm v8+
-- PostgreSQL v14+
-- Cliente HTTP (Insomnia, Postman o Thunder Client)
-
----
+Node.js v20+ · npm · PostgreSQL v14+ · cliente HTTP (opcional, Swagger ya permite probar).
 
 ## 🚀 Cómo ejecutar
 
 ```bash
-# 1. Clonar e instalar dependencias
-git clone https://github.com/TU_USUARIO/policlinico-api.git
-cd policlinico-api
+git clone <URL_DEL_REPOSITORIO>
+cd policlinico-API
 npm install
 
-# 2. Configurar variables de entorno
-cp .env.example .env        # en Windows: copy .env.example .env
-# Edita .env con tu contraseña de PostgreSQL
+cp .env.example .env      # en Windows: copy .env.example .env
+# Edita .env: contraseña de PostgreSQL, JWT_SECRET y ADMIN_*
 
-# 3. Crear la base de datos (en psql o pgAdmin)
-# CREATE DATABASE policlinico_uleam;
+# Crear la BD en psql/pgAdmin:  CREATE DATABASE policlinico_uleam;
+# Aplicar las migraciones (igual que en la Etapa 2; incluye la nueva AjustarEstadoCita)
 
-# 4. Arrancar en modo desarrollo
 npm run start:dev
 ```
 
-La API queda disponible en **http://localhost:3000/api** y TypeORM crea las tablas automáticamente.
+- API: **http://localhost:3000/api**
+- **Swagger: http://localhost:3000/api/docs** (JSON del contrato: `/api/docs-json`)
 
-### 🔐 Variables de entorno (`.env`)
+### Cómo usar Swagger con autenticación
+1. Inicia sesión en `POST /api/auth/login` con el administrador de tu `.env` (por defecto `admin@uleam.edu.ec` / `Admin12345`) y copia el `access_token`.
+2. Pulsa **Authorize** (candado), pega el token y confirma.
+3. Ya puedes ejecutar las operaciones permitidas para ese rol.
 
-```env
-PORT=3000
-DB_HOST=localhost
-DB_PORT=5432
-DB_USER=postgres
-DB_PASSWORD=tu_password_aqui
-DB_NAME=policlinico_uleam
-DB_SYNC=true
-```
+### 🔐 Variables de entorno
 
-> ⚠️ El archivo `.env` **no se sube** al repositorio (está en `.gitignore`). Usa `.env.example` como plantilla.
-> `DB_SYNC=true` solo para desarrollo; en producción debe ser `false`.
+| Variable | Descripción |
+|---|---|
+| `PORT`, `DB_HOST`, `DB_PORT`, `DB_USER`, `DB_PASSWORD`, `DB_NAME` | Conexión a PostgreSQL |
+| `JWT_SECRET` | **Obligatoria.** Secreto para firmar tokens |
+| `JWT_EXPIRES_IN` | Duración del token (por defecto `1h`) |
+| `ADMIN_EMAIL`, `ADMIN_PASSWORD`, `ADMIN_NOMBRE`, `ADMIN_CEDULA` | Administrador inicial (se crea al arrancar si no existe) |
+
+> El `.env` **no se sube** al repositorio.
+
+---
+
+## 🔑 Matriz de roles y permisos
+
+Todas las rutas (salvo `register` y `login`) exigen `Authorization: Bearer <token>`.
+
+| Operación | administrador | medico | recepcionista | paciente |
+|---|:---:|:---:|:---:|:---:|
+| `POST /auth/register`, `POST /auth/login` | público | público | público | público |
+| `GET /auth/perfil` | ✅ | ✅ | ✅ | ✅ |
+| Usuarios: listar, ver, crear, editar, eliminar | ✅ | ❌ | ❌ | ❌ |
+| Pacientes: listar y ver | ✅ | ✅ | ✅ | ❌ |
+| Pacientes: crear y editar | ✅ | ❌ | ✅ | ❌ |
+| Pacientes: eliminar | ✅ | ❌ | ❌ | ❌ |
+| Citas: listar y ver | ✅ | ✅ | ✅ | ❌ |
+| Citas: crear | ✅ | ❌ | ✅ | ❌ |
+| Citas: editar | ✅ | ✅ solo las suyas | ✅ | ❌ |
+| Citas: eliminar | ✅ | ❌ | ❌ | ❌ |
+| `GET /citas/mis-citas` | ❌ | ❌ | ❌ | ✅ |
+| Historiales: listar y ver | ✅ | ✅ | ❌ | ❌ |
+| Historiales: crear | ❌ | ✅ a su nombre | ❌ | ❌ |
+| Historiales: editar / eliminar | ✅ | ✅ solo los suyos | ❌ | ❌ |
+
+**Reglas de recurso propio:** un médico solo puede modificar sus citas y solo modificar/eliminar los historiales que registró; no puede firmar un historial a nombre de otro médico ni reasignar una cita a otro médico.
+**Registro público:** siempre crea un usuario con rol `paciente`. Médicos, recepcionistas y administradores los crea un administrador con `POST /api/usuarios`.
 
 ---
 
@@ -105,97 +121,68 @@ Prefijo global: `/api`
 
 | Recurso | GET todos | GET `:id` | POST | PATCH `:id` | DELETE `:id` |
 |---|:---:|:---:|:---:|:---:|:---:|
+| `/api/auth` | — | `perfil` | `register`, `login` | — | — |
 | `/api/usuarios` | ✅ | ✅ | ✅ | ✅ | ✅ |
-| `/api/pacientes` ⭐ | ✅ | ✅ | ✅ | ✅ | ✅ |
-| `/api/citas` | ✅ | ✅ | ✅ | ✅ | ✅ |
+| `/api/pacientes` ⭐ | ✅ (paginado) | ✅ | ✅ | ✅ | ✅ |
+| `/api/citas` | ✅ (+ `mis-citas`) | ✅ | ✅ | ✅ | ✅ |
 | `/api/historiales` | ✅ | ✅ | ✅ | ✅ | ✅ |
 
-### Códigos HTTP
+`GET /api/pacientes` acepta `page`, `limit`, `search`, `orderBy` (`nombre|cedula|fechaNac|creadoEn`) y `orderDir` (`ASC|DESC`).
 
-| Código | Significado | Cuándo ocurre |
-|---|---|---|
-| `200 OK` | Éxito | Lectura, actualización y eliminación correctas |
-| `201 Created` | Recurso creado | POST exitoso |
-| `400 Bad Request` | Datos inválidos | Falla de validación o el usuario asignado no es médico |
-| `404 Not Found` | No existe | ID inexistente (o paciente/médico relacionado no existe) |
-| `409 Conflict` | Duplicado | Cédula o correo ya registrados |
+### Formato único de errores
+
+```json
+{
+  "statusCode": 404,
+  "error": "Not Found",
+  "message": "Paciente con ID 99 no encontrado.",
+  "path": "/api/pacientes/99",
+  "method": "GET",
+  "timestamp": "2026-11-28T15:30:00.000Z"
+}
+```
+
+| Código | Cuándo |
+|---|---|
+| 400 | Validación inválida / reglas de negocio |
+| 401 | Token ausente, inválido o expirado; credenciales incorrectas |
+| 403 | El rol no tiene permiso, o intento de modificar un recurso ajeno |
+| 404 | El recurso no existe |
+| 409 | Duplicado (cédula/correo) o choque de horario |
+| 500 | Error interno (se registra completo en el log; al cliente solo un mensaje genérico) |
 
 ---
 
-## ✅ Validaciones
+## 🧱 Manejo transversal
 
-- **ValidationPipe global** con `transform`, `whitelist` y `forbidNonWhitelisted` (rechaza propiedades no permitidas).
-- **DTOs** con `class-validator`: cédula de 10 dígitos, correo válido, contraseña mínima de 6 caracteres, enums para rol/sexo/estado, formato de fecha `YYYY-MM-DD` y hora `HH:MM`.
-- **Servicio (reglas de negocio):** unicidad de cédula/correo, existencia de paciente y médico, y verificación del rol `medico`.
-
-Ejemplo de error de validación:
-
-```json
-{
-  "statusCode": 400,
-  "message": ["La cédula debe tener exactamente 10 dígitos."],
-  "error": "Bad Request"
-}
-```
+| Componente | Responsabilidad |
+|---|---|
+| `HttpExceptionFilter` (filtro global) | Formato único de errores. Los errores no HTTP (bugs) responden 500 genérico pero se **registran con stack** |
+| `LoggingInterceptor` (interceptor global) | Registrar método, ruta, código y duración de cada petición |
+| `ClassSerializerInterceptor` + `@Exclude()` | Nunca devolver el hash de la contraseña |
+| `ValidationPipe` (pipe global) | Validar DTOs (`whitelist` + `forbidNonWhitelisted`) |
 
 ---
 
-## 🧪 Ejemplos de prueba
+## 🧪 Pruebas
 
-> Orden sugerido: usuario médico → paciente → cita → historial.
-
-**POST `/api/usuarios`**
-```json
-{
-  "nombre": "Dra. Ana Torres",
-  "cedula": "1300000001",
-  "email": "ana@uleam.edu.ec",
-  "password": "123456",
-  "rol": "medico"
-}
+```bash
+npm test            # unitarias (servicios con repositorios simulados, guard y filtro)
+npm run test:e2e    # E2E por HTTP (no necesita PostgreSQL)
+npm run test:all    # ambas
+npm run test:cov    # cobertura de las unitarias
+npm run build       # compilación
+npm run lint
 ```
 
-**POST `/api/pacientes`**
-```json
-{
-  "nombre": "Juan Pérez",
-  "cedula": "1300000002",
-  "telefono": "0987654321",
-  "email": "juan@email.com",
-  "fechaNac": "1990-05-15",
-  "sexo": "masculino",
-  "alergias": "Penicilina"
-}
-```
-
-**POST `/api/citas`**
-```json
-{
-  "pacienteId": 1,
-  "medicoId": 1,
-  "fecha": "2026-10-01",
-  "hora": "09:00",
-  "motivo": "Control general"
-}
-```
-
-**POST `/api/historiales`**
-```json
-{
-  "pacienteId": 1,
-  "medicoId": 1,
-  "fecha": "2026-10-01",
-  "sintomas": "Dolor de cabeza y fiebre",
-  "diagnostico": "Cuadro viral",
-  "tratamiento": "Reposo e hidratación"
-}
-```
+- **Unitarias:** `src/**/*.spec.ts` — reglas de negocio y casos de error (cédula duplicada, choque de horario, médico ajeno, contraseña con hash, login inválido, etc.).
+- **E2E:** `test/policlinico.e2e-spec.ts` — validación inválida, login, ruta protegida sin token, acceso por rol, CRUD de pacientes, citas, historiales y Swagger. Usa la **misma configuración global** que producción; solo la BD se sustituye por repositorios en memoria.
+- El runner es **Vitest** (API compatible con Jest: `describe`, `it`, `expect`).
 
 ---
-
-
 
 ## 🛠️ Stack
 
-NestJS · TypeScript · TypeORM · PostgreSQL · class-validator · class-transformer · @nestjs/config
+NestJS · TypeScript · TypeORM · PostgreSQL · JWT/Passport · class-validator · @nestjs/swagger · Vitest · supertest
 
+Ver `CHANGELOG.md` para los cambios de esta etapa.
