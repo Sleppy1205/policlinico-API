@@ -5,7 +5,7 @@
 // PartialType hace que todos los campos de CrearUsuarioDto sean opcionales automáticamente.
 // ============================================
 
-import { PartialType } from '@nestjs/mapped-types';
+import { PartialType } from '@nestjs/swagger';
 import { CrearUsuarioDto } from './crear-usuario.dto';
 
 // PartialType convierte todos los campos de CrearUsuarioDto en opcionales
