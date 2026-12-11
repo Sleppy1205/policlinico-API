@@ -15,6 +15,7 @@ import { PacientesModule }   from './pacientes/pacientes.module';
 import { CitasModule }       from './citas/citas.module';
 import { HistorialesModule } from './historiales/historiales.module';
 import { AuthModule }        from './auth/auth.module';
+import { HealthController }  from './health/health.controller';
 
 @Module({
   imports: [
@@ -34,12 +35,18 @@ import { AuthModule }        from './auth/auth.module';
         database: config.get<string>('DB_NAME', 'policlinico_uleam'),
         autoLoadEntities: true,
 
-        // synchronize: FALSE — obligatorio en Etapa 2
-        // Las tablas se manejan con migraciones, no automáticamente
+        // synchronize: FALSE — las tablas se manejan con migraciones
         synchronize: false,
 
         // Apunta a la carpeta de migraciones
         migrations: [__dirname + '/migrations/*{.ts,.js}'],
+
+        // Etapa 4 — Ejecuta las migraciones pendientes al arrancar cuando
+        // DB_RUN_MIGRATIONS=true (Docker y despliegue). En local queda desactivado.
+        migrationsRun: config.get<string>('DB_RUN_MIGRATIONS') === 'true',
+
+        // Etapa 4 — SSL para bases en la nube (DB_SSL=true)
+        ssl: config.get<string>('DB_SSL') === 'true' ? { rejectUnauthorized: false } : false,
       }),
     }),
 
@@ -49,8 +56,11 @@ import { AuthModule }        from './auth/auth.module';
     CitasModule,
     HistorialesModule,
 
-    // NUEVO Etapa 2 — Autenticación JWT
+    // Autenticación JWT
     AuthModule,
   ],
+
+  // Etapa 4 — endpoint público de salud
+  controllers: [HealthController],
 })
 export class AppModule {}

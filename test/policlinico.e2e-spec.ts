@@ -34,6 +34,7 @@ import { CitasService } from '../src/citas/citas.service';
 import { Cita } from '../src/citas/cita.entity';
 import { HistorialesController } from '../src/historiales/historiales.controller';
 import { HistorialesService } from '../src/historiales/historiales.service';
+import { HealthController } from '../src/health/health.controller';
 import { Historial } from '../src/historiales/historial.entity';
 
 const SECRETO = 'secreto-solo-para-pruebas';
@@ -53,6 +54,9 @@ describe('API Policlínico (E2E)', () => {
   const auth = (rol: string) => ({ Authorization: `Bearer ${tokens[rol]}` });
 
   beforeAll(async () => {
+    // Etapa 4: CORS configurado por variable de entorno (lo lee configurarApp)
+    process.env.CORS_ORIGINS = 'http://localhost:5173';
+
     const modulo = await Test.createTestingModule({
       imports: [
         ConfigModule.forRoot({
@@ -65,12 +69,13 @@ describe('API Policlínico (E2E)', () => {
       ],
       controllers: [
         AuthController, UsuariosController, PacientesController, CitasController, HistorialesController,
+        HealthController,
       ],
       providers: [
         AuthService, UsuariosService, PacientesService, CitasService, HistorialesService, JwtStrategy,
-        { provide: getRepositoryToken(Usuario), useValue: new MemoryRepository(Usuario, { activo: true }) },
+        { provide: getRepositoryToken(Usuario),   useValue: new MemoryRepository(Usuario, { activo: true }) },
         { provide: getRepositoryToken(Paciente),  useValue: new MemoryRepository(Paciente) },
-        { provide: getRepositoryToken(Cita),    useValue: new MemoryRepository(Cita, { estado: 'pendiente' }) },
+        { provide: getRepositoryToken(Cita),      useValue: new MemoryRepository(Cita, { estado: 'pendiente' }) },
         { provide: getRepositoryToken(Historial), useValue: new MemoryRepository(Historial) },
       ],
     }).compile();
@@ -98,6 +103,7 @@ describe('API Policlínico (E2E)', () => {
   });
 
   afterAll(async () => {
+    delete process.env.CORS_ORIGINS;
     await app.close();
   });
 
@@ -379,7 +385,7 @@ describe('API Policlínico (E2E)', () => {
     it('GET /api/docs-json publica el contrato con título, versión y autenticación Bearer', async () => {
       const r = await http.get('/api/docs-json');
       expect(r.status).toBe(200);
-      expect(r.body.info).toMatchObject({ title: 'API Policlínico ULEAM', version: '3.0.0' });
+      expect(r.body.info).toMatchObject({ title: 'API Policlínico ULEAM', version: '4.0.0' });
       expect(r.body.components.securitySchemes).toHaveProperty('bearer');
       expect(Object.keys(r.body.paths)).toEqual(
         expect.arrayContaining(['/api/auth/login', '/api/pacientes', '/api/citas', '/api/historiales', '/api/usuarios']),
@@ -389,6 +395,40 @@ describe('API Policlínico (E2E)', () => {
     it('GET /api/docs sirve la interfaz de Swagger UI', async () => {
       const r = await http.get('/api/docs');
       expect([200, 301, 302]).toContain(r.status); // según la versión, Swagger UI puede redirigir a /api/docs/
+    });
+  });
+
+  // ------------------------------------------------------------------
+  describe('9. Integración con el cliente web (CORS, salud y Swagger)', () => {
+    it('GET /api/health es público y responde ok', async () => {
+      const r = await http.get('/api/health');
+      expect(r.status).toBe(200);
+      expect(r.body.status).toBe('ok');
+    });
+
+    it('CORS: un origen permitido en CORS_ORIGINS recibe los headers de autorización', async () => {
+      const r = await http
+        .options('/api/pacientes')
+        .set('Origin', 'http://localhost:5173')
+        .set('Access-Control-Request-Method', 'GET')
+        .set('Access-Control-Request-Headers', 'authorization');
+      expect(r.headers['access-control-allow-origin']).toBe('http://localhost:5173');
+      expect(r.headers['access-control-allow-headers']).toMatch(/authorization/i);
+    });
+
+    it('CORS: un origen NO permitido no recibe Access-Control-Allow-Origin', async () => {
+      const r = await http
+        .options('/api/pacientes')
+        .set('Origin', 'http://sitio-no-permitido.com')
+        .set('Access-Control-Request-Method', 'GET');
+      expect(r.headers['access-control-allow-origin']).toBeUndefined();
+    });
+
+    it('Swagger documenta la URL local y el endpoint de salud', async () => {
+      const r = await http.get('/api/docs-json');
+      expect(r.status).toBe(200);
+      expect(r.body.servers.map((srv: { description: string }) => srv.description)).toContain('Local');
+      expect(Object.keys(r.body.paths)).toContain('/api/health');
     });
   });
 });
