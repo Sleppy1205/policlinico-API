@@ -7,9 +7,10 @@
 
 import { useEffect, useId, useState, type FormEvent } from 'react'
 import { Link, useLocation, useNavigate, useParams } from 'react-router-dom'
-import { ApiError, detallesDeError, mensajeDeError } from '../api/errors'
+import { ApiError } from '../api/errors'
 import { pacientesApi } from '../api/pacientes'
 import { useAuth } from '../auth/useAuth'
+import { ErrorAlert } from '../components/ErrorAlert'
 import { SEXOS, type CrearPacienteDto, type Paciente, type Sexo } from '../types'
 
 interface EstadoUbicacion {
@@ -45,8 +46,7 @@ export function PacienteDetallePage() {
   const [cargando, setCargando] = useState(idValido)
   // true cuando la API respondió 404 para este ID.
   const [noExisteEnApi, setNoExisteEnApi] = useState(false)
-  const [error, setError] = useState('')
-  const [detalles, setDetalles] = useState<string[]>([])
+  const [error, setError] = useState<unknown>(null)
   const [mensaje, setMensaje] = useState(
     (ubicacion.state as EstadoUbicacion | null)?.mensaje ?? '',
   )
@@ -66,8 +66,7 @@ export function PacienteDetallePage() {
     async function cargar() {
       setCargando(true)
       setNoExisteEnApi(false)
-      setError('')
-      setDetalles([])
+      setError(null)
 
       try {
         const datos = await pacientesApi.obtener(idPaciente)
@@ -80,8 +79,7 @@ export function PacienteDetallePage() {
         if (e instanceof ApiError && e.esNoEncontrado) {
           setNoExisteEnApi(true)
         } else {
-          setError(mensajeDeError(e))
-          setDetalles(detallesDeError(e))
+          setError(e)
         }
       } finally {
         if (vigente) setCargando(false)
@@ -113,8 +111,7 @@ export function PacienteDetallePage() {
     if (!formulario || !paciente) return
 
     setGuardando(true)
-    setError('')
-    setDetalles([])
+    setError(null)
     setMensaje('')
 
     try {
@@ -132,8 +129,7 @@ export function PacienteDetallePage() {
       setEditando(false)
       setMensaje('Paciente actualizado correctamente.')
     } catch (e) {
-      setError(mensajeDeError(e))
-      setDetalles(detallesDeError(e))
+      setError(e)
     } finally {
       setGuardando(false)
     }
@@ -151,16 +147,14 @@ export function PacienteDetallePage() {
     }
 
     setEliminando(true)
-    setError('')
-    setDetalles([])
+    setError(null)
     setMensaje('')
 
     try {
       await pacientesApi.eliminar(paciente.id)
       navegar('/pacientes', { replace: true })
     } catch (e) {
-      setError(mensajeDeError(e))
-      setDetalles(detallesDeError(e))
+      setError(e)
       setEliminando(false)
     }
   }
@@ -183,18 +177,7 @@ export function PacienteDetallePage() {
         </div>
       )}
 
-      {error && (
-        <div className="alerta alerta-error" role="alert">
-          <strong>{error}</strong>
-          {detalles.length > 0 && (
-            <ul>
-              {detalles.map((detalle) => (
-                <li key={detalle}>{detalle}</li>
-              ))}
-            </ul>
-          )}
-        </div>
-      )}
+      <ErrorAlert error={error} onCerrar={() => setError(null)} />
 
       {enCarga && (
         <p className="ayuda" aria-live="polite">

@@ -7,8 +7,8 @@
 
 import { useEffect, useId, useState, type FormEvent } from 'react'
 import { useLocation, useNavigate } from 'react-router-dom'
-import { detallesDeError, mensajeDeError } from '../api/errors'
 import { useAuth } from '../auth/useAuth'
+import { ErrorAlert } from '../components/ErrorAlert'
 
 interface EstadoUbicacion {
   desde?: string
@@ -24,8 +24,7 @@ export function LoginPage() {
 
   const [email, setEmail] = useState('')
   const [password, setPassword] = useState('')
-  const [error, setError] = useState('')
-  const [detalles, setDetalles] = useState<string[]>([])
+  const [error, setError] = useState<unknown>(null)
   const [enviando, setEnviando] = useState(false)
 
   // Si la sesión ya existe (o se acaba de iniciar), salimos del login.
@@ -35,16 +34,14 @@ export function LoginPage() {
 
   async function enviar(evento: FormEvent<HTMLFormElement>) {
     evento.preventDefault()
-    setError('')
-    setDetalles([])
+    setError(null)
     setEnviando(true)
 
     try {
       await iniciarSesion({ email: email.trim(), password })
       navegar(desde, { replace: true })
     } catch (e) {
-      setError(mensajeDeError(e))
-      setDetalles(detallesDeError(e))
+      setError(e)
     } finally {
       setEnviando(false)
     }
@@ -66,18 +63,7 @@ export function LoginPage() {
           </p>
         </div>
 
-        {error && (
-          <div id={idError} className="alerta alerta-error" role="alert">
-            <strong>{error}</strong>
-            {detalles.length > 0 && (
-              <ul>
-                {detalles.map((detalle) => (
-                  <li key={detalle}>{detalle}</li>
-                ))}
-              </ul>
-            )}
-          </div>
-        )}
+        <ErrorAlert error={error} id={idError} />
 
         <label className="campo">
           <span>Correo electrónico</span>

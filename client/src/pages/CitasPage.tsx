@@ -10,8 +10,8 @@
 import { useEffect, useId, useMemo, useState, type FormEvent } from 'react'
 import { Link } from 'react-router-dom'
 import { citasApi } from '../api/citas'
-import { detallesDeError, mensajeDeError } from '../api/errors'
 import { useAuth } from '../auth/useAuth'
+import { ErrorAlert } from '../components/ErrorAlert'
 import {
   ESTADOS_CITA,
   ETIQUETAS_ESTADO,
@@ -38,8 +38,7 @@ export function CitasPage() {
 
   const [citas, setCitas] = useState<Cita[]>([])
   const [cargando, setCargando] = useState(puedeVer)
-  const [error, setError] = useState('')
-  const [detalles, setDetalles] = useState<string[]>([])
+  const [error, setError] = useState<unknown>(null)
   const [mensaje, setMensaje] = useState('')
   const [recargas, setRecargas] = useState(0)
   const [filtro, setFiltro] = useState<FiltroEstado>('todas')
@@ -57,16 +56,14 @@ export function CitasPage() {
 
     async function cargar() {
       setCargando(true)
-      setError('')
-      setDetalles([])
+      setError(null)
 
       try {
         const datos = esPaciente ? await citasApi.misCitas() : await citasApi.listar()
         if (vigente) setCitas(datos)
       } catch (e) {
         if (!vigente) return
-        setError(mensajeDeError(e))
-        setDetalles(detallesDeError(e))
+        setError(e)
         setCitas([])
       } finally {
         if (vigente) setCargando(false)
@@ -92,8 +89,7 @@ export function CitasPage() {
   async function agendar(evento: FormEvent<HTMLFormElement>) {
     evento.preventDefault()
     setGuardando(true)
-    setError('')
-    setDetalles([])
+    setError(null)
     setMensaje('')
 
     try {
@@ -109,8 +105,7 @@ export function CitasPage() {
       setMensaje(`Cita #${nueva.id} agendada para el ${nueva.fecha} a las ${nueva.hora}.`)
       setRecargas((n) => n + 1)
     } catch (e) {
-      setError(mensajeDeError(e))
-      setDetalles(detallesDeError(e))
+      setError(e)
     } finally {
       setGuardando(false)
     }
@@ -118,8 +113,7 @@ export function CitasPage() {
 
   async function cambiarEstado(cita: Cita, estado: EstadoCita) {
     setCambiando(cita.id)
-    setError('')
-    setDetalles([])
+    setError(null)
     setMensaje('')
 
     try {
@@ -132,8 +126,7 @@ export function CitasPage() {
         `Cita #${actualizada.id} actualizada a "${ETIQUETAS_ESTADO[actualizada.estado]}".`,
       )
     } catch (e) {
-      setError(mensajeDeError(e))
-      setDetalles(detallesDeError(e))
+      setError(e)
     } finally {
       setCambiando(null)
     }
@@ -146,9 +139,7 @@ export function CitasPage() {
   if (!puedeVer) {
     return (
       <section className="pila">
-        <div className="alerta alerta-error" role="alert">
-          <strong>Acceso denegado: tu rol no puede consultar citas.</strong>
-        </div>
+        <ErrorAlert mensaje="Acceso denegado: tu rol no puede consultar citas." />
       </section>
     )
   }
@@ -183,18 +174,7 @@ export function CitasPage() {
         </div>
       )}
 
-      {error && (
-        <div className="alerta alerta-error" role="alert">
-          <strong>{error}</strong>
-          {detalles.length > 0 && (
-            <ul>
-              {detalles.map((detalle) => (
-                <li key={detalle}>{detalle}</li>
-              ))}
-            </ul>
-          )}
-        </div>
-      )}
+      <ErrorAlert error={error} onCerrar={() => setError(null)} />
 
       {mostrarFormulario && puede('citas:crear') && (
         <form

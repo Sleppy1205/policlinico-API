@@ -540,3 +540,81 @@ code {
     font-size: 1.5rem;
   }
 }
+
+/* ---- Accesibilidad: salto al contenido y foco visible ----
+   Añadido para Layout, ErrorAlert y las páginas *Page.tsx.
+   El contorno usa --primario (contraste > 3:1 sobre blanco y sobre --fondo). */
+
+.saltar-contenido {
+  position: absolute;
+  top: 0.5rem;
+  left: 0.5rem;
+  z-index: 100;
+  padding: 0.55rem 0.9rem;
+  border-radius: 6px;
+  background: var(--primario);
+  color: #fff;
+  font-weight: 600;
+  text-decoration: none;
+  transform: translateY(-200%);
+}
+
+.saltar-contenido:focus {
+  transform: none;
+  outline: 3px solid var(--primario-oscuro);
+  outline-offset: 2px;
+}
+
+/* El <main> recibe el foco desde el enlace de salto (tabIndex -1);
+   no necesita contorno porque no es alcanzable con Tab. */
+.contenido:focus {
+  outline: none;
+}
+
+.boton:focus-visible,
+.enlace:focus-visible,
+.marca:focus-visible,
+.navegacion a:focus-visible,
+.select-estado:focus-visible {
+  outline: 2px solid var(--primario);
+  outline-offset: 2px;
+}
+
+.campo input:focus-visible,
+.campo select:focus-visible,
+.campo textarea:focus-visible {
+  outline-color: var(--primario);
+}
+
+/* Campos marcados como inválidos (aria-invalid) tras un error de la API. */
+.campo input[aria-invalid='true'],
+.campo select[aria-invalid='true'],
+.campo textarea[aria-invalid='true'] {
+  border-color: var(--peligro);
+}
+
+/* Textos de ayuda dentro de una etiqueta .campo (no heredan la negrita). */
+.campo .ayuda {
+  font-weight: 400;
+}
+
+/* ---- ErrorAlert ---- */
+
+.alerta strong {
+  display: block;
+}
+
+.alerta-acciones {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+  margin-top: 0.75rem;
+}
+
+/* ---- Tablas: título accesible (caption) ---- */
+
+.tabla caption {
+  caption-side: top;
+  text-align: left;
+  padding: 0 0 0.5rem;
+}

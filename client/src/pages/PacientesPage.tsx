@@ -7,9 +7,9 @@
 
 import { useEffect, useState, type FormEvent } from 'react'
 import { Link } from 'react-router-dom'
-import { detallesDeError, mensajeDeError } from '../api/errors'
 import { pacientesApi } from '../api/pacientes'
 import { useAuth } from '../auth/useAuth'
+import { ErrorAlert } from '../components/ErrorAlert'
 import type { ConsultaPacientes, Paciente, Pagina } from '../types'
 
 const LIMITE = 10
@@ -36,8 +36,7 @@ export function PacientesPage() {
   const [recargas, setRecargas] = useState(0)
 
   const [cargando, setCargando] = useState(true)
-  const [error, setError] = useState('')
-  const [detalles, setDetalles] = useState<string[]>([])
+  const [error, setError] = useState<unknown>(null)
 
   // Carga la página pedida. La bandera "vigente" descarta respuestas
   // viejas si el usuario cambia de página o búsqueda antes de que lleguen.
@@ -46,8 +45,7 @@ export function PacientesPage() {
 
     async function cargar() {
       setCargando(true)
-      setError('')
-      setDetalles([])
+      setError(null)
 
       try {
         const datos = await pacientesApi.listar({
@@ -60,8 +58,7 @@ export function PacientesPage() {
         if (vigente) setPagina(datos)
       } catch (e) {
         if (!vigente) return
-        setError(mensajeDeError(e))
-        setDetalles(detallesDeError(e))
+        setError(e)
         setPagina(null)
       } finally {
         if (vigente) setCargando(false)
@@ -107,27 +104,7 @@ export function PacientesPage() {
         )}
       </header>
 
-      {error && (
-        <div className="alerta alerta-error" role="alert">
-          <strong>{error}</strong>
-          {detalles.length > 0 && (
-            <ul>
-              {detalles.map((detalle) => (
-                <li key={detalle}>{detalle}</li>
-              ))}
-            </ul>
-          )}
-          <div className="acciones">
-            <button
-              type="button"
-              className="boton"
-              onClick={() => setRecargas((n) => n + 1)}
-            >
-              Reintentar
-            </button>
-          </div>
-        </div>
-      )}
+      <ErrorAlert error={error} onReintentar={() => setRecargas((n) => n + 1)} />
 
       <form
         className="tarjeta barra-busqueda"

@@ -8,9 +8,9 @@
 
 import { useId, useState, type FormEvent } from 'react'
 import { Link, useNavigate } from 'react-router-dom'
-import { detallesDeError, mensajeDeError } from '../api/errors'
 import { pacientesApi } from '../api/pacientes'
 import { useAuth } from '../auth/useAuth'
+import { ErrorAlert } from '../components/ErrorAlert'
 import { SEXOS, type CrearPacienteDto, type Sexo } from '../types'
 
 const FORMULARIO_VACIO: CrearPacienteDto = {
@@ -41,8 +41,7 @@ export function PacienteNuevoPage() {
 
   const [formulario, setFormulario] = useState<CrearPacienteDto>(FORMULARIO_VACIO)
   const [guardando, setGuardando] = useState(false)
-  const [error, setError] = useState('')
-  const [detalles, setDetalles] = useState<string[]>([])
+  const [error, setError] = useState<unknown>(null)
 
   function cambiar<K extends keyof CrearPacienteDto>(
     campo: K,
@@ -54,8 +53,7 @@ export function PacienteNuevoPage() {
   async function guardar(evento: FormEvent<HTMLFormElement>) {
     evento.preventDefault()
     setGuardando(true)
-    setError('')
-    setDetalles([])
+    setError(null)
 
     try {
       const nuevo = await pacientesApi.crear({
@@ -71,8 +69,7 @@ export function PacienteNuevoPage() {
         state: { mensaje: `Paciente "${nuevo.nombre}" registrado correctamente.` },
       })
     } catch (e) {
-      setError(mensajeDeError(e))
-      setDetalles(detallesDeError(e))
+      setError(e)
       setGuardando(false)
     }
   }
@@ -81,9 +78,7 @@ export function PacienteNuevoPage() {
   if (!puede('pacientes:crear')) {
     return (
       <section className="pila">
-        <div className="alerta alerta-error" role="alert">
-          <strong>Acceso denegado: tu rol no puede registrar pacientes.</strong>
-        </div>
+        <ErrorAlert mensaje="Acceso denegado: tu rol no puede registrar pacientes." />
         <Link className="boton boton-suave" to="/pacientes">
           Volver a la lista
         </Link>
@@ -104,18 +99,7 @@ export function PacienteNuevoPage() {
         </Link>
       </header>
 
-      {error && (
-        <div id={idError} className="alerta alerta-error" role="alert">
-          <strong>{error}</strong>
-          {detalles.length > 0 && (
-            <ul>
-              {detalles.map((detalle) => (
-                <li key={detalle}>{detalle}</li>
-              ))}
-            </ul>
-          )}
-        </div>
-      )}
+      <ErrorAlert error={error} id={idError} />
 
       <form
         className="tarjeta formulario"
@@ -239,8 +223,7 @@ export function PacienteNuevoPage() {
             className="boton boton-suave"
             onClick={() => {
               setFormulario(FORMULARIO_VACIO)
-              setError('')
-              setDetalles([])
+              setError(null)
             }}
             disabled={guardando}
           >
